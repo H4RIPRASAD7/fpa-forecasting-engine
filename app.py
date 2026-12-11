@@ -5,19 +5,38 @@ Deploys free on Streamlit Community Cloud straight from the GitHub repo.
 """
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
 
-st.set_page_config(page_title="FP&A Forecasting Engine", layout="wide")
-st.title("FP&A Forecasting Engine")
-st.caption("Scenario revenue forecast, margin bridge, sensitivity and "
-           "budget-vs-actual — for any listed company.")
+GREEN, RED, AMBER, GREY, CARD = "#30d158", "#ff453a", "#ffd60a", "#98989f", "#1c1c1e"
 
-col1, col2 = st.columns(2)
-ticker = col1.text_input("Ticker (e.g. RELIANCE.NS, TCS.NS, AAPL, LLOY.L)",
-                         "RELIANCE.NS")
+st.set_page_config(page_title="FP&A Forecasting Engine", layout="wide",
+                   page_icon="📈")
+st.markdown("""
+<style>
+  .block-container {padding-top: 2.2rem; max-width: 1150px;}
+  h1 {font-size: 2.4rem !important; letter-spacing: -0.02em;}
+  [data-testid="stMetric"] {
+      background: #1c1c1e; border: 1px solid #2c2c2e;
+      border-radius: 16px; padding: 18px 20px;}
+  [data-testid="stMetricLabel"] {color: #98989f;}
+  [data-testid="stMetricValue"] {font-size: 1.9rem; font-weight: 700;}
+  .stTextInput input, .stSlider {border-radius: 12px;}
+  div[data-testid="stDataFrame"] {border-radius: 14px; overflow: hidden;}
+  hr {border-color: #2c2c2e;}
+</style>
+""", unsafe_allow_html=True)
+
+st.title("📈 FP&A Forecasting Engine")
+st.caption("Scenario revenue forecast · margin bridge · sensitivity · "
+           "budget vs actual — for any listed company.")
+
+col1, col2, col3 = st.columns([2, 2, 1])
+ticker = col1.text_input("Ticker", "RELIANCE.NS",
+                         help="e.g. RELIANCE.NS, TCS.NS, AAPL, LLOY.L")
 company = col2.text_input("Company name", "Reliance Industries")
-years_fwd = st.slider("Forecast years", 1, 5, 3)
+years_fwd = col3.slider("Forecast years", 1, 5, 3)
 
 
 @st.cache_data(ttl=3600)
@@ -43,36 +62,58 @@ cagr = (hist.revenue.iloc[-1] / hist.revenue.iloc[0]) ** \
 vol = hist.growth.std()
 margin = hist.margin.iloc[-3:].mean()
 last_year = hist.index[-1].year
+suffix = ticker.rsplit(".", 1)[-1].upper() if "." in ticker else ""
+currency = {"NS": "INR", "BO": "INR", "L": "GBP"}.get(suffix, "USD")
 
-m1, m2, m3 = st.columns(3)
-m1.metric("Revenue CAGR", f"{cagr:+.1%}")
-m2.metric("Growth volatility", f"{vol:.1%}")
-m3.metric("Avg EBIT margin", f"{margin:.1%}")
+st.markdown(f"### {company}")
+m1, m2, m3, m4 = st.columns(4)
+m1.metric(f"Revenue {last_year}", f"{hist.revenue.iloc[-1]/1e9:,.0f} bn",
+          f"{hist.growth.iloc[-1]:+.1%} YoY")
+m2.metric("Revenue CAGR", f"{cagr:+.1%}")
+m3.metric("Growth volatility", f"{vol:.1%}")
+m4.metric("Avg EBIT margin", f"{margin:.1%}")
 
-scenarios = {"Worst": (max(cagr - vol, -0.05), margin - 0.02),
-             "Base": (cagr, margin),
-             "Best": (cagr + vol, margin + 0.02)}
-rows, chart = [], pd.DataFrame({"Actual": hist.revenue / 1e9})
-chart.index = [d.year for d in hist.index]
-for name, (g, m) in scenarios.items():
+scenarios = {"Worst": (max(cagr - vol, -0.05), margin - 0.02, RED, "dash"),
+             "Base": (cagr, margin, GREEN, "solid"),
+             "Best": (cagr + vol, margin + 0.02, AMBER, "dash")}
+rows = []
+fig = go.Figure()
+fig.add_bar(x=[d.year for d in hist.index], y=hist.revenue / 1e9,
+            name="Actual revenue", marker_color="#48484a",
+            hovertemplate="%{x}: %{y:,.0f} bn<extra></extra>")
+for name, (g, m, col, dash) in scenarios.items():
     revs = [hist.revenue.iloc[-1] * (1 + g) ** i
             for i in range(1, years_fwd + 1)]
-    chart[name] = pd.Series(
-        [hist.revenue.iloc[-1] / 1e9] + [r / 1e9 for r in revs],
-        index=[last_year] + [last_year + i
-                             for i in range(1, years_fwd + 1)])
+    xs = [last_year] + [last_year + i for i in range(1, years_fwd + 1)]
+    ys = [hist.revenue.iloc[-1] / 1e9] + [r / 1e9 for r in revs]
+    fig.add_scatter(x=xs, y=ys, name=f"{name} case", mode="lines+markers",
+                    line=dict(color=col, width=3, dash=dash),
+                    marker=dict(size=8, color="#000000",
+                                line=dict(color=col, width=2)),
+                    hovertemplate="%{x}: %{y:,.0f} bn<extra></extra>")
+    fig.add_annotation(x=xs[-1], y=ys[-1], text=f"{ys[-1]:,.0f}",
+                       showarrow=False, xshift=34, font=dict(
+                           color=col, size=14, family="Arial Black"))
     rows.append({"Scenario": name, "Growth": f"{g:+.1%}",
-                 "Margin": f"{m:.1%}",
+                 "EBIT margin": f"{m:.1%}",
                  f"Revenue {last_year + years_fwd} (bn)":
                      round(revs[-1] / 1e9),
                  f"EBIT {last_year + years_fwd} (bn)":
                      round(revs[-1] * m / 1e9)})
+fig.update_layout(
+    template="plotly_dark", paper_bgcolor="#000000",
+    plot_bgcolor="#000000", height=480,
+    title=f"Revenue: actual vs scenarios ({currency} bn)",
+    legend=dict(orientation="h", y=1.12, x=0),
+    xaxis=dict(dtick=1, gridcolor="#1c1c1e"),
+    yaxis=dict(gridcolor="#2c2c2e"), margin=dict(l=10, r=70, t=70, b=10),
+    hovermode="x unified")
+st.plotly_chart(fig, use_container_width=True)
+st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
-st.subheader(f"{company} — revenue: actual vs scenarios (bn)")
-st.line_chart(chart)
-st.dataframe(pd.DataFrame(rows), use_container_width=True)
-
-st.subheader(f"Sensitivity — {last_year + years_fwd} EBIT (bn)")
+st.divider()
+st.subheader(f"Sensitivity — {last_year + years_fwd} EBIT ({currency} bn)")
+st.caption("Rows: annual revenue growth · Columns: EBIT margin")
 growth_grid = np.arange(cagr - 0.06, cagr + 0.061, 0.02)
 margin_grid = np.arange(margin - 0.04, margin + 0.041, 0.02)
 sens = pd.DataFrame(
@@ -80,16 +121,29 @@ sens = pd.DataFrame(
       for m in margin_grid] for g in growth_grid],
     index=[f"{g:+.0%}" for g in growth_grid],
     columns=[f"{m:.0%}" for m in margin_grid])
-st.dataframe(sens.style.background_gradient(cmap="RdYlGn"),
-             use_container_width=True)
+heat = go.Figure(go.Heatmap(
+    z=sens.values, x=sens.columns, y=sens.index,
+    colorscale=[[0, "#7f1d1d"], [0.5, "#fef9c3"], [1, "#14532d"]],
+    text=[[f"{v:,}" for v in row] for row in sens.values],
+    texttemplate="%{text}", textfont=dict(size=12, color="#000000"),
+    hovertemplate="Growth %{y}, margin %{x}: %{z:,} bn<extra></extra>",
+    showscale=False))
+heat.update_layout(template="plotly_dark", paper_bgcolor="#000000",
+                   plot_bgcolor="#000000", height=360,
+                   xaxis_title="EBIT margin", yaxis_title="Growth",
+                   margin=dict(l=10, r=10, t=20, b=10))
+st.plotly_chart(heat, use_container_width=True)
 
+st.divider()
 prior = hist.iloc[:-1]
 prior_cagr = (prior.revenue.iloc[-1] / prior.revenue.iloc[0]) ** \
              (1 / (len(prior) - 1)) - 1
 budget = prior.revenue.iloc[-1] * (1 + prior_cagr)
 var = hist.revenue.iloc[-1] - budget
 st.subheader(f"Budget vs actual {last_year}")
-st.metric("Variance", f"{var / 1e9:+,.0f} bn",
-          f"{var / budget:+.1%} vs trend budget")
-st.caption("Source: Yahoo Finance reported financials. Trend model, "
-           "not investment advice.")
+b1, b2, b3 = st.columns(3)
+b1.metric("Trend budget", f"{budget/1e9:,.0f} bn")
+b2.metric("Actual", f"{hist.revenue.iloc[-1]/1e9:,.0f} bn")
+b3.metric("Variance", f"{var/1e9:+,.0f} bn", f"{var/budget:+.1%}")
+st.caption("Source: Yahoo Finance reported financials. Trend model — "
+           "descriptive only, not investment advice.")
