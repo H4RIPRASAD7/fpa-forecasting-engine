@@ -32,11 +32,22 @@ st.title("📈 FP&A Forecasting Engine")
 st.caption("Scenario revenue forecast · margin bridge · sensitivity · "
            "budget vs actual — for any listed company.")
 
-col1, col2, col3 = st.columns([2, 2, 1])
+col1, col3 = st.columns([3, 1])
 ticker = col1.text_input("Ticker", "RELIANCE.NS",
                          help="e.g. RELIANCE.NS, TCS.NS, AAPL, LLOY.L")
-company = col2.text_input("Company name", "Reliance Industries")
 years_fwd = col3.slider("Forecast years", 1, 5, 3)
+
+
+@st.cache_data(ttl=3600)
+def company_name(tk):
+    try:
+        info = yf.Ticker(tk).info
+        return info.get("longName") or info.get("shortName") or tk
+    except Exception:
+        return tk
+
+
+company = company_name(ticker.strip().upper())
 
 
 @st.cache_data(ttl=3600)
