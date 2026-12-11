@@ -101,7 +101,7 @@ scenarios = {"Worst": (max(cagr - vol, -0.05), margin - 0.02, RED, "dash"),
 rows = []
 fig = go.Figure()
 fig.add_bar(x=[d.year for d in hist.index], y=hist.revenue / 1e9,
-            name="Actual revenue", marker_color="#3a3a3c",
+            name="Actual revenue", marker_color="#4a5d75",
             hovertemplate="%{x}: %{y:,.0f} bn<extra></extra>")
 for name, (g, m, col, dash) in scenarios.items():
     revs = [hist.revenue.iloc[-1] * (1 + g) ** i
@@ -153,9 +153,9 @@ sens = pd.DataFrame(
     columns=[f"{m:.0%}" for m in margin_grid])
 heat = go.Figure(go.Heatmap(
     z=sens.values, x=sens.columns, y=sens.index,
-    colorscale=[[0, "#7f1d1d"], [0.5, "#fef9c3"], [1, "#14532d"]],
+    colorscale=[[0, "#3d0c11"], [0.35, "#7f1d2d"], [0.55, "#57451a"], [0.75, "#1d4d2e"], [1, "#30d158"]],
     text=[[f"{v:,}" for v in row] for row in sens.values],
-    texttemplate="%{text}", textfont=dict(size=12, color="#000000"),
+    texttemplate="%{text}", textfont=dict(size=13, color="#ffffff"),
     hovertemplate="Growth %{y}, margin %{x}: %{z:,} bn<extra></extra>",
     showscale=False))
 heat.update_layout(template="plotly_dark", paper_bgcolor="#000000",
