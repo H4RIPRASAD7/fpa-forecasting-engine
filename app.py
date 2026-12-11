@@ -15,7 +15,7 @@ st.set_page_config(page_title="FP&A Forecasting Engine", layout="wide",
                    page_icon="📈")
 st.markdown("""
 <style>
-  .block-container {padding-top: 2.2rem; max-width: 1150px;}
+  .block-container {padding-top: 1.6rem; max-width: 100%; padding-left: 3rem; padding-right: 3rem;}
   h1 {font-size: 2.4rem !important; letter-spacing: -0.02em;}
   [data-testid="stMetric"] {
       background: #1c1c1e; border: 1px solid #2c2c2e;
@@ -65,7 +65,18 @@ last_year = hist.index[-1].year
 suffix = ticker.rsplit(".", 1)[-1].upper() if "." in ticker else ""
 currency = {"NS": "INR", "BO": "INR", "L": "GBP"}.get(suffix, "USD")
 
-st.markdown(f"### {company}")
+chg = hist.growth.iloc[-1]
+chg_col = GREEN if chg >= 0 else RED
+st.markdown(
+    f"<div style='font-size:1.6rem;font-weight:700'>{company}</div>"
+    f"<div style='font-size:3.2rem;font-weight:800;line-height:1.05'>"
+    f"{hist.revenue.iloc[-1]/1e9:,.0f} <span style='font-size:1.4rem;"
+    f"color:#98989f'>{currency} bn revenue</span></div>"
+    f"<div style='font-size:1.25rem;font-weight:700;color:{chg_col}'>"
+    f"{chg:+.1%} <span style='color:#98989f;font-weight:400'>"
+    f"latest year · CAGR {cagr:+.1%} · EBIT margin {margin:.1%}</span></div>",
+    unsafe_allow_html=True)
+st.write("")
 m1, m2, m3, m4 = st.columns(4)
 m1.metric(f"Revenue {last_year}", f"{hist.revenue.iloc[-1]/1e9:,.0f} bn",
           f"{hist.growth.iloc[-1]:+.1%} YoY")
@@ -79,21 +90,28 @@ scenarios = {"Worst": (max(cagr - vol, -0.05), margin - 0.02, RED, "dash"),
 rows = []
 fig = go.Figure()
 fig.add_bar(x=[d.year for d in hist.index], y=hist.revenue / 1e9,
-            name="Actual revenue", marker_color="#48484a",
+            name="Actual revenue", marker_color="#3a3a3c",
             hovertemplate="%{x}: %{y:,.0f} bn<extra></extra>")
 for name, (g, m, col, dash) in scenarios.items():
     revs = [hist.revenue.iloc[-1] * (1 + g) ** i
             for i in range(1, years_fwd + 1)]
     xs = [last_year] + [last_year + i for i in range(1, years_fwd + 1)]
     ys = [hist.revenue.iloc[-1] / 1e9] + [r / 1e9 for r in revs]
+    rgb = tuple(int(col[i:i+2], 16) for i in (1, 3, 5))
+    if name == "Base":
+        fig.add_scatter(x=xs, y=ys, fill="tozeroy",
+                        fillcolor=f"rgba{rgb + (0.16,)}",
+                        line=dict(width=0), showlegend=False,
+                        hoverinfo="skip")
     fig.add_scatter(x=xs, y=ys, name=f"{name} case", mode="lines+markers",
-                    line=dict(color=col, width=3, dash=dash),
-                    marker=dict(size=8, color="#000000",
-                                line=dict(color=col, width=2)),
+                    line=dict(color=col, width=3.5, dash=dash, shape="spline",
+                              smoothing=0.6),
+                    marker=dict(size=9, color="#000000",
+                                line=dict(color=col, width=2.5)),
                     hovertemplate="%{x}: %{y:,.0f} bn<extra></extra>")
     fig.add_annotation(x=xs[-1], y=ys[-1], text=f"{ys[-1]:,.0f}",
-                       showarrow=False, xshift=34, font=dict(
-                           color=col, size=14, family="Arial Black"))
+                       showarrow=False, xshift=40, font=dict(
+                           color=col, size=16, family="Arial Black"))
     rows.append({"Scenario": name, "Growth": f"{g:+.1%}",
                  "EBIT margin": f"{m:.1%}",
                  f"Revenue {last_year + years_fwd} (bn)":
@@ -102,12 +120,13 @@ for name, (g, m, col, dash) in scenarios.items():
                      round(revs[-1] * m / 1e9)})
 fig.update_layout(
     template="plotly_dark", paper_bgcolor="#000000",
-    plot_bgcolor="#000000", height=480,
-    title=f"Revenue: actual vs scenarios ({currency} bn)",
-    legend=dict(orientation="h", y=1.12, x=0),
-    xaxis=dict(dtick=1, gridcolor="#1c1c1e"),
-    yaxis=dict(gridcolor="#2c2c2e"), margin=dict(l=10, r=70, t=70, b=10),
-    hovermode="x unified")
+    plot_bgcolor="#000000", height=560,
+    title=dict(text=f"Revenue: actual vs scenarios ({currency} bn)",
+               font=dict(size=20)),
+    legend=dict(orientation="h", y=1.1, x=0, font=dict(size=14)),
+    xaxis=dict(dtick=1, gridcolor="#1c1c1e", tickfont=dict(size=14)),
+    yaxis=dict(gridcolor="#2c2c2e", tickfont=dict(size=14)),
+    margin=dict(l=10, r=90, t=80, b=10), hovermode="x unified")
 st.plotly_chart(fig, use_container_width=True)
 st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
